@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Blocks commits that contain secrets or break the script contract.
+# Enable once per clone: git config core.hooksPath .githooks
+
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "pre-commit: gitleaks is not installed. This repo is public, so the secret scan is required." >&2
+    echo "pre-commit: brew install gitleaks" >&2
+    exit 1
+fi
+
+gitleaks git --pre-commit --staged --redact --no-banner "$ROOT"
+
+staged_scripts=()
+while IFS= read -r f; do
+    [[ -f "$ROOT/$f" ]] && staged_scripts+=("$f")
+done < <(git diff --cached --name-only --diff-filter=ACMR -- 'bin/*.sh')
+
+if [[ ${#staged_scripts[@]} -gt 0 ]]; then
+    "$ROOT/tools/lint.sh" "${staged_scripts[@]}"
+fi

@@ -1,4 +1,14 @@
-.claude*
+# macOS
 .DS_Store
-.toggle_cc.env
-.toggle_litellm.env
+
+# Real per-script config holds secrets and environment-specific values. Only the .example files are committed.
+config/*.env
+!config/*.env.example
+
+# Any other env file, wherever it lands
+.env
+*.env
+!*.env.example
+
+# Local Claude Code settings. The shared skills in .claude/skills are committed.
+.claude/settings.local.json
