@@ -40,8 +40,11 @@ list_scripts() {
     echo "💡 Run any script name without arguments to see usage help."
 }
 
-# Make the helper function available
-export -f list_scripts
+# Functions defined here are already available in this shell; zsh needs no export.
+# (`export -f` is a bash-ism: in zsh it means `typeset -gxf`, which prints the body.)
 
-# Show quick success message
-echo "🚀 Auto-loaded $loaded_count scripts from ~/scripts/ - run 'list_scripts' to see all"
+# Show quick success message, interactive shells only, so we never pollute
+# stdout of scripts or tools that source the shell config.
+[[ -o interactive ]] && echo "🚀 Auto-loaded $loaded_count scripts from ~/scripts/ - run 'list_scripts' to see all"
+
+unset loaded_count script_file script_name
