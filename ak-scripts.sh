@@ -35,7 +35,7 @@ _ak_scripts_load() {
             *[!a-z0-9_]*) echo "ak-scripts: skipped bin/$name.sh (name must match [a-z0-9_]+)" >&2; continue ;;
         esac
         # An old alias with the same name would block the function definition.
-        unalias "$name" 2>/dev/null
+        unalias "$name" 2>/dev/null || true
         eval "${name}() { \"\$AK_SCRIPTS_DIR/bin/${name}.sh\" \"\$@\"; }"
         _AK_SCRIPTS_LOADED="$_AK_SCRIPTS_LOADED $name"
         count=$((count + 1))
@@ -59,7 +59,7 @@ list_scripts() {
 
 reload_scripts() {
     # eval splits the list the same way in bash and zsh (zsh does not split unquoted variables).
-    eval "unset -f $_AK_SCRIPTS_LOADED" 2>/dev/null
+    eval "unset -f $_AK_SCRIPTS_LOADED" 2>/dev/null || true
     _AK_SCRIPTS_LOADED=""
     _ak_scripts_load
     echo "Reloaded $_AK_SCRIPTS_COUNT scripts from $AK_SCRIPTS_DIR/bin"
