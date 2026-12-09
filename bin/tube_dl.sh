@@ -2,6 +2,7 @@
 # desc: Download YouTube URLs as MP3 (or MP4) in parallel into ~/tmp
 # usage: tube_dl [-c N] [--mp4] [-h|--help] <url[,url,...]> [more-urls...]
 # deps: yt-dlp ffmpeg
+# deps-optional: brew
 
 tube_dl() {
     local concurrency=10
@@ -94,46 +95,37 @@ tube_dl() {
 
     local i
     for ((i=0; i<total; i++)); do
-        printf '%d\t%s\0' "$((i+1))" "${urls[i]}"
-    done | xargs -0 -P "$concurrency" -n 1 bash -c '
-        entry="$1"
-        idx="${entry%%	*}"
-        url="${entry#*	}"
-        log="$TUBE_DL_TMPDIR/$idx.log"
-        printf "%s\n" "$url" > "$TUBE_DL_TMPDIR/$idx.url"
+        printf '%s\n' "${urls[i]}" > "$tmpdir/$((i+1)).url"
+    done
 
-        echo "[$idx] start: $url"
+    local all_idx=()
+    for ((i=1; i<=total; i++)); do all_idx+=("$i"); done
+    _tube_dl_run "$concurrency" "${all_idx[@]}"
 
-        if [[ "$url" == *"list="* || "$url" == *"/playlist"* ]]; then
-            tpl="$TUBE_DL_OUT/%(playlist_title)s/%(playlist_index)03d - %(title)s.%(ext)s"
+    # On failure, upgrade yt-dlp and retry the failed URLs once.
+    # YouTube changes often break older yt-dlp versions.
+    local retry_idx=()
+    for ((i=1; i<=total; i++)); do
+        [[ "$(cat "$tmpdir/$i.exit" 2>/dev/null)" == "0" ]] || retry_idx+=("$i")
+    done
+    if [[ ${#retry_idx[@]} -gt 0 ]]; then
+        local old_ver new_ver
+        old_ver="$(yt-dlp --version)"
+        echo ""
+        echo "===> ${#retry_idx[@]} failed. Checking for a newer yt-dlp (current: $old_ver)"
+        if command -v brew &> /dev/null && brew list --formula yt-dlp &> /dev/null; then
+            brew upgrade yt-dlp
         else
-            tpl="$TUBE_DL_OUT/%(title)s.%(ext)s"
+            yt-dlp -U
         fi
-
-        if [[ "$TUBE_DL_MP4" == "1" ]]; then
-            fmt_args=(-f "bv*+ba/b" -S "ext:mp4:m4a" --merge-output-format mp4)
+        new_ver="$(yt-dlp --version)"
+        if [[ "$new_ver" != "$old_ver" ]]; then
+            echo "===> Upgraded yt-dlp $old_ver -> $new_ver. Retrying ${#retry_idx[@]} URL(s)."
+            _tube_dl_run "$concurrency" "${retry_idx[@]}"
         else
-            fmt_args=(-x --audio-format mp3 --audio-quality 0)
+            echo "===> yt-dlp $old_ver is the latest. No retry."
         fi
-
-        yt-dlp \
-            "${fmt_args[@]}" \
-            --embed-thumbnail \
-            --embed-metadata \
-            --yes-playlist \
-            --ignore-errors \
-            --force-overwrites \
-            --no-progress \
-            -o "$tpl" \
-            "$url" > "$log" 2>&1
-        ec=$?
-        echo "$ec" > "$TUBE_DL_TMPDIR/$idx.exit"
-        if [[ $ec -eq 0 ]]; then
-            echo "[$idx] done: $url"
-        else
-            echo "[$idx] FAILED (exit $ec): $url"
-        fi
-    ' _
+    fi
 
     local ok=0
     local failed=()
@@ -168,6 +160,53 @@ tube_dl() {
     fi
 }
 
+_tube_dl_run() {
+    # Run yt-dlp for the given URL indices in parallel.
+    # Reads $TUBE_DL_TMPDIR/<idx>.url. Writes <idx>.log and <idx>.exit.
+    local concurrency="$1"; shift
+    local idx
+    for idx in "$@"; do
+        printf '%s\t%s\0' "$idx" "$(cat "$TUBE_DL_TMPDIR/$idx.url")"
+    done | xargs -0 -P "$concurrency" -n 1 bash -c '
+        entry="$1"
+        idx="${entry%%	*}"
+        url="${entry#*	}"
+        log="$TUBE_DL_TMPDIR/$idx.log"
+
+        echo "[$idx] start: $url"
+
+        if [[ "$url" == *"list="* || "$url" == *"/playlist"* ]]; then
+            tpl="$TUBE_DL_OUT/%(playlist_title)s/%(playlist_index)03d - %(title)s.%(ext)s"
+        else
+            tpl="$TUBE_DL_OUT/%(title)s.%(ext)s"
+        fi
+
+        if [[ "$TUBE_DL_MP4" == "1" ]]; then
+            fmt_args=(-f "bv*+ba/b" -S "ext:mp4:m4a" --merge-output-format mp4)
+        else
+            fmt_args=(-x --audio-format mp3 --audio-quality 0)
+        fi
+
+        yt-dlp \
+            "${fmt_args[@]}" \
+            --embed-thumbnail \
+            --embed-metadata \
+            --yes-playlist \
+            --ignore-errors \
+            --force-overwrites \
+            --no-progress \
+            -o "$tpl" \
+            "$url" > "$log" 2>&1
+        ec=$?
+        echo "$ec" > "$TUBE_DL_TMPDIR/$idx.exit"
+        if [[ $ec -eq 0 ]]; then
+            echo "[$idx] done: $url"
+        else
+            echo "[$idx] FAILED (exit $ec): $url"
+        fi
+    ' _
+}
+
 _tube_dl_usage() {
     cat <<'EOF'
 Usage: tube_dl [-c N] [--mp4] <url[,url,...]> [more-urls...]
@@ -189,6 +228,7 @@ EOF
 }
 
 export -f tube_dl
+export -f _tube_dl_run
 export -f _tube_dl_usage
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
