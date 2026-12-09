@@ -72,6 +72,7 @@ To move the repo later, change the `source` line in your shell config. The loade
 <!-- commands:start -->
 | Command | What it does |
 | --- | --- |
+| `ak_tag` | Generate glitchy robot "A K" producer tags as WAV files; an optional prompt steers the sound via Gemini |
 | `ask_c` | Ask Claude a question from the terminal |
 | `ask_g` | Ask Gemini a question from the terminal |
 | `ask_o` | Ask GPT (OpenAI) a question from the terminal |

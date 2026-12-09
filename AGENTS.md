@@ -4,6 +4,17 @@ Personal shell CLIs. One command per file in `bin/`. **This repo is public**: ev
 
 To add a new script, follow `.claude/skills/add-script/SKILL.md`.
 
+## Secrets: scan before every commit and push
+
+This repo is public, so a pushed secret is exposed at once. Before every `git commit` and every `git push`:
+
+1. Run `gitleaks git --pre-commit --staged --redact --no-banner .` (staged changes) and `gitleaks git --redact --no-banner .` (full history). Both must report "no leaks found".
+2. Read the staged diff (`git diff --cached`) for values gitleaks cannot detect: employer, customer, or personal names, project IDs, bucket names, internal hosts, IPs, and `/Users/<name>` paths.
+3. If either check finds something, stop. Do not commit or push. Remove the value or move it to a gitignored `config/<name>.env`, then tell the user what you found.
+4. Never add a `gitleaks:allow` comment or edit the gitleaks config without the user's approval.
+
+Two hooks enforce step 1. The Claude Code hook `.claude/hooks/secret_scan.sh` (registered in `.claude/settings.json`) blocks Claude's `git commit` and `git push` commands when gitleaks finds a secret. The git hook `.githooks/pre-commit` blocks any commit; enable it once per clone with `git config core.hooksPath .githooks`. The hooks do not replace step 2.
+
 ## Layout
 
 - `bin/<name>.sh`: one command each. The loader turns each file into a shell function `<name>`.

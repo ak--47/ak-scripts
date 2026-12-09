@@ -7,7 +7,7 @@
 ask_g() {
     if [[ "$1" == "-h" || "$1" == "--help" ]]; then
         echo "Usage: ask_g <prompt>"
-        echo "  Sends prompt to Gemini (gemini-3.1-flash-lite-preview) with Google Search grounding"
+        echo "  Sends prompt to Gemini (default gemini-3.8-flash) with Google Search grounding"
         echo "  Streams the response to stdout"
         echo ""
         echo "  Environment:"
@@ -21,7 +21,8 @@ ask_g() {
         return 1
     fi
 
-    (cd "${AK_AI_WRAPPERS_DIR:-$HOME/code/ak-ai-wrappers}/ak-gemini" && node cli.js "$*")
+    # cli.js defaults to a retired model, so pass a current one unless MODEL is set.
+    (cd "${AK_AI_WRAPPERS_DIR:-$HOME/code/ak-ai-wrappers}/ak-gemini" && MODEL="${MODEL:-gemini-3.8-flash}" node scripts/cli.js "$*")
 }
 
 export -f ask_g
